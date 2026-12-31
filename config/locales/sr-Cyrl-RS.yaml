@@ -1,0 +1,40 @@
+id: "sr-Cyrl-RS"
+short_code: "RS"
+display_name: "Serbian (Cyrillic)"
+script: "Cyrillic"
+alphabet_size: 30
+is_default_precached: false
+allow_capitalized_nouns: false
+dict_uri_template: "dict://{word}"
+web_uri_template: "https://sr.wiktionary.org/wiki/{word}"
+alphabet:
+  - { glyph: "А", type: "vowel", weight: 11.86, variants: ["А"], latin_pair: "A" }
+  - { glyph: "Б", type: "consonant", weight: 1.54, variants: ["Б"], latin_pair: "B" }
+  - { glyph: "Ц", type: "consonant", weight: 1.01, variants: ["Ц"], latin_pair: "C" }
+  - { glyph: "Ћ", type: "consonant", weight: 0.51, variants: ["Ћ"], latin_pair: "Ć" }
+  - { glyph: "Ч", type: "consonant", weight: 0.84, variants: ["Ч"], latin_pair: "Č" }
+  - { glyph: "Д", type: "consonant", weight: 3.72, variants: ["Д"], latin_pair: "D" }
+  - { glyph: "Ђ", type: "consonant", weight: 0.26, variants: ["Ђ"], latin_pair: "Đ" }
+  - { glyph: "Џ", type: "consonant", weight: 0.04, variants: ["Џ"], latin_pair: "Dž" }
+  - { glyph: "Е", type: "vowel", weight: 8.84, variants: ["Е"], latin_pair: "E" }
+  - { glyph: "Ф", type: "consonant", weight: 0.29, variants: ["Ф"], latin_pair: "F" }
+  - { glyph: "Г", type: "consonant", weight: 1.77, variants: ["Г"], latin_pair: "G" }
+  - { glyph: "Х", type: "consonant", weight: 0.58, variants: ["Х"], latin_pair: "H" }
+  - { glyph: "И", type: "vowel", weight: 9.64, variants: ["И"], latin_pair: "I" }
+  - { glyph: "Ј", type: "consonant", weight: 3.47, variants: ["Ј"], latin_pair: "J" }
+  - { glyph: "К", type: "consonant", weight: 3.78, variants: ["К"], latin_pair: "K" }
+  - { glyph: "Л", type: "consonant", weight: 3.07, variants: ["Л"], latin_pair: "L" }
+  - { glyph: "Љ", type: "consonant", weight: 0.46, variants: ["Љ"], latin_pair: "Lj" }
+  - { glyph: "М", type: "consonant", weight: 3.04, variants: ["М"], latin_pair: "M" }
+  - { glyph: "Н", type: "consonant", weight: 6.14, variants: ["Н"], latin_pair: "N" }
+  - { glyph: "Њ", type: "consonant", weight: 0.70, variants: ["Њ"], latin_pair: "Nj" }
+  - { glyph: "О", type: "vowel", weight: 9.30, variants: ["О"], latin_pair: "O" }
+  - { glyph: "П", type: "consonant", weight: 3.12, variants: ["П"], latin_pair: "P" }
+  - { glyph: "Р", type: "consonant", weight: 5.86, variants: ["Р"], latin_pair: "R" }
+  - { glyph: "С", type: "consonant", weight: 4.94, variants: ["С"], latin_pair: "S" }
+  - { glyph: "Ш", type: "consonant", weight: 0.84, variants: ["Ш"], latin_pair: "Š" }
+  - { glyph: "Т", type: "consonant", weight: 4.15, variants: ["Т"], latin_pair: "T" }
+  - { glyph: "У", type: "vowel", weight: 4.35, variants: ["У"], latin_pair: "U" }
+  - { glyph: "В", type: "consonant", weight: 3.70, variants: ["В"], latin_pair: "V" }
+  - { glyph: "З", type: "consonant", weight: 1.72, variants: ["З"], latin_pair: "Z" }
+  - { glyph: "Ж", type: "consonant", weight: 0.47, variants: ["Ж"], latin_pair: "Ž" }

@@ -1,0 +1,36 @@
+id: "fr-FR"
+short_code: "FR"
+display_name: "French"
+script: "Latin"
+alphabet_size: 26
+is_default_precached: true
+allow_capitalized_nouns: false
+dict_uri_template: "dict://{word}"
+web_uri_template: "https://fr.wiktionary.org/wiki/{word}"
+alphabet:
+  - { glyph: "A", type: "vowel", weight: 8.70, variants: ["A","À","Â","Æ"] }
+  - { glyph: "B", type: "consonant", weight: 0.93, variants: ["B"] }
+  - { glyph: "C", type: "consonant", weight: 3.15, variants: ["C","Ç"] }
+  - { glyph: "D", type: "consonant", weight: 3.55, variants: ["D"] }
+  - { glyph: "E", type: "vowel", weight: 17.84, variants: ["E","É","È","Ê","Ë"] }
+  - { glyph: "F", type: "consonant", weight: 0.96, variants: ["F"] }
+  - { glyph: "G", type: "consonant", weight: 0.97, variants: ["G"] }
+  - { glyph: "H", type: "consonant", weight: 1.08, variants: ["H"] }
+  - { glyph: "I", type: "vowel", weight: 6.97, variants: ["I","Î","Ï"] }
+  - { glyph: "J", type: "consonant", weight: 0.71, variants: ["J"] }
+  - { glyph: "K", type: "consonant", weight: 0.16, variants: ["K"] }
+  - { glyph: "L", type: "consonant", weight: 5.68, variants: ["L"] }
+  - { glyph: "M", type: "consonant", weight: 3.23, variants: ["M"] }
+  - { glyph: "N", type: "consonant", weight: 6.42, variants: ["N"] }
+  - { glyph: "O", type: "vowel", weight: 5.35, variants: ["O","Ô","Œ"] }
+  - { glyph: "P", type: "consonant", weight: 3.03, variants: ["P"] }
+  - { glyph: "Q", type: "consonant", weight: 0.89, variants: ["Q"] }
+  - { glyph: "R", type: "consonant", weight: 6.43, variants: ["R"] }
+  - { glyph: "S", type: "consonant", weight: 7.91, variants: ["S"] }
+  - { glyph: "T", type: "consonant", weight: 7.11, variants: ["T"] }
+  - { glyph: "U", type: "vowel", weight: 6.14, variants: ["U","Ù","Û","Ü"] }
+  - { glyph: "V", type: "consonant", weight: 1.83, variants: ["V"] }
+  - { glyph: "W", type: "consonant", weight: 0.04, variants: ["W"] }
+  - { glyph: "X", type: "consonant", weight: 0.42, variants: ["X"] }
+  - { glyph: "Y", type: "vowel", weight: 0.19, variants: ["Y","Ÿ"] }
+  - { glyph: "Z", type: "consonant", weight: 0.21, variants: ["Z"] }

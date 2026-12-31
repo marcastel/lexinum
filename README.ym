@@ -1,0 +1,1448 @@
+revision      : 2026-12-31 (Thu) 07:11:28
+title         : LexiNum
+project       :
+    phase     : Phase 1 (PWA + Offline-First Core & Training Suite)
+    status    :
+        build : passing (`make all` — 0 TypeScript errors, 0 Svelte warnings, 0 Rust warnings)
+        tests : 12/12 passing (`vitest` total duration ~20 ms)
+        audit : passing (`verify-paths.mjs` — 100% relative `./` asset references)
+        dist  : dist/ (~179 KB JS / ~7.5 KB CSS + 10 binary .dawg packs)
+        steps :
+              - id: Milestone 1
+                name: Data pipeline and Rust DAWG compiler
+                status: completed
+                summary: |
+                      - Standalone Rust CLI (`tools/dawg-builder`) built with `yaml-rust2` only (zero `serde`/proc-macros).
+                      - Declarative YAML configs (`config/locales/*.yaml`) for all 9 locales / 10 gameplay modes.
+                      - Zero-copy binary `.dawg` generator with `isCommon` top-25k flag and RS Latin/Cyrillic parity.
+                      - Currently compiled against placeholder fixture dictionaries (`tools/sources/*.dic`).
+              - id: Milestone 2
+                name: Core game engine and <15ms solvers
+                status: completed
+                summary: |
+                      - Dedicated Web Worker bridge (`solver-client.ts` + `solver.worker.ts`).
+                      - Zero-allocation iterative-deepening numbers solver (< 3 ms worst-case) and bitmask DFS letters solver.
+                      - Full match finite state machine (`game.svelte.ts`) supporting Classic 1987, Modern, and Junior rulesets.
+                      - Solo and 2–6 player pass-and-play blind handoff, punitive scoring rules, and keyboard normalization.
+              - id: Milestone 3
+                name: Educational and cognitive training suite
+                status: completed
+                summary:
+                      - Post-round `WordInspectionSheet` with `dict://` and HTTPS lookup templates + canonical orthography
+                        notes.
+                      - Per-profile, per-locale `VocabNotebook` backed by IndexedDB (`idb`) with SM-2 spaced repetition.
+                      - Anagram drills (Common vs. Full dictionary), 5-tier arithmetic trainer, and parenthesised algebraic
+                        laws.
+                      - Date-seeded deterministic Daily Challenge (Mulberry32) and 3×3 / 4×4 Cross-Multiplication Grids.
+              - id: Milestone 4
+                name: Offline PWA hardening, accessibility, and release
+                status: in_progress
+                remaining:
+                      - Multi-profile manager UI (create/switch/delete local profiles + Guest progress migration to IndexedDB).
+                      - Settings UI for WCAG AAA themes (`hc-light`/`hc-dark`), typography scale (`100%`/`120%`/`140%`), reduced motion, and sound toggle.
+                      - Offline Language Pack Manager UI (CacheStorage inspection, size footprint, manual download/evict `.dawg` packs).
+                      - Replacement of placeholder `.dic`/`.aff`/`.freq.txt` fixtures with client-approved Hunspell dictionaries and real PWA PNG icons (`192x192`, `512x512`).
+                      - Final mobile reference profiling (`< 15 ms` solver latency, 60 fps) and airplane-mode acceptance audit.
+sections      :
+  - section   : Functional requirements
+    contents  :
+      - head  : = Purpose and scope
+        body  : |
+                This document specifies the complete functional behaviour of LexiNum from the perspective of end users, game
+                rules, educational workflows, and system states. It translates the contractual requirements established in the
+                Statement of Work into deterministic user journeys, finite state machines, interaction specifications, scoring
+                rules, linguistic normalisations, and edge-case handlers.
+
+                Technical implementation details (data schemas, binary formats, build pipelines, and filesystem layouts) are
+                strictly deferred to the technical requirements document.
+      - head  : = User profile management, accessibility, and localisation
+      - head  : == Local multi-profile system
+        body  : |
+                  - Profile creation and editing
+
+                    Users may create, rename, edit, or delete multiple local profiles on a single device.
+                    Each profile specifies:
+
+                      - Display name (1 to 24 characters).
+                      - Age and cognitive preset: Junior (age 10+), Standard adult, or Senior / relaxed pace.
+                      - Preferred interface language: English (EN) or French (FR)
+                        (Phase 1 UI localisation scope, extensible via external declarative YAML files).
+                      - Default gameplay locale (DE, GB, US, ES, FR, IT, PT, RS \[Latin\], RS \[Cyrillic\], or TR).
+
+                  - Strict data isolation
+
+                    Every profile maintains completely isolated local storage for:
+
+                      - Match history, win/loss ratios, average word lengths, and exact-count percentages.
+                      - Personal vocabulary lists, partitioned strictly by (Profile ID, Gameplay Locale).
+                      - Progression tiers, accuracy metrics, and response-latency histories across all arithmetic and vocabulary
+                        trainers.
+
+                  - Guest mode
+
+                    Users may play immediately without creating a profile. Guest progress is stored in a temporary session
+                    profile and can be promoted into a newly created named profile at any time.
+      - head  : == Accessibility and visual ergonomics
+        body  : |
+                To accommodate children, adults, and older adults with varying visual acuity or motor precision:
+
+                  - Typography scaling
+
+                    Three selectable global text and tile scale presets: Standard (100%), Large (120%), and Extra-large (140%).
+
+                  - Contrast and colour themes
+
+                    Automatic system light/dark mode detection plus manual overrides for High-contrast light and High-contrast
+                    dark (minimum WCAG AAA 7:1 contrast ratio on all tiles, plaques, and timers).
+
+                  - Motion reduction
+
+                    Respects OS prefers-reduced-motion and provides a manual toggle to disable tile slide and flip animations.
+
+                  - Input forgiveness
+
+                    Touch targets on mobile and tablet viewports maintain a minimum clickable area of 48 × 48 px with 8 px
+                    spacing to prevent accidental adjacent taps.
+      - head  : == Separation of interface language and gameplay locale
+        body  : |
+                  - Interface language (EN / FR)
+
+                    Controls all navigation labels, buttons, tutorials, arithmetic drill prompts, and rules summaries. All UI
+                    strings are externalised so future interface languages can be added without modifying component code.
+
+                  - Gameplay locale (9 variants / 10 gameplay modes)
+
+                    Controls the active lexical dictionary, letter frequency distribution, vowel/consonant pools, keyboard
+                    normalisation rules, and external dictionary lookup URI templates.
+
+                  - Independent operation
+
+                    A player using a FR interface may play matches or train vocabulary in DE, GB, TR, or RS (Cyrillic) without
+                    changing the interface language.
+
+                  - Dual-script Serbian (RS) handling
+
+                      - Selecting Serbian (Latin) configures the board, keyboard handler, and solver to use the 30-letter Gajica
+                        alphabet (A–Ž, including single-tile digraphs Dž, Lj, Nj).
+
+                      - Selecting Serbian (Cyrillic) configures the board, keyboard handler, and solver to use the 30-letter
+                        Vukovica alphabet (А–Ж, including Џ, Љ, Њ).
+
+                      - Bidirectional transliteration: Words saved to a RS personal vocabulary list automatically store both
+                        scripts (Gajica and Vukovica) via deterministic 1:1 mapping, allowing the user to review their saved RS
+                        vocabulary in either script.
+      - head  : = Navigation architecture and screen specifications
+      - head  : == Primary application views
+        body  : |
+                1.  Home hub
+
+                      - Active profile badge and quick-switcher.
+
+                      - Active gameplay locale selector with offline readiness badge (Ready offline vs Download required).
+
+                      - Quick-start match launcher, Training suite launcher, Daily challenge card, Personal vocabulary notebook
+                        shortcut, and Settings/Offline manager button.
+
+                2.  Match setup screen
+
+                      - Game mode
+
+                        Solo or Pass and play (2–6 players)
+                        (Phase 1; optional Phase 2 Online peer-to-peer option is hidden when offline or unconfigured).
+
+                      - Ruleset preset:
+
+                        Classic 1987 (9 letters, 6/3 pts), Modern (10 letters, 10/7 pts), or Junior (7 letters, 4 plaques,
+                        2-digit target, 90s).
+
+                      - Timer preset:
+
+                        Official (45s), Relaxed (90s), or Untimed (Zen).
+
+                      - Match duration:
+
+                        Standard cycle (3 rounds for 2/4/5/6 players; 4 rounds for 3 players), Multi-cycle (9 or 12 rounds), or
+                        Endless.
+
+                3.  Active game board (bi-zone layout):
+
+                      - Top status bar
+
+                        Round counter (e.g., Round 2/3 — Letters), active player indicator (in pass and play), running
+                        scoreboard, and countdown progress bar/digital clock.
+
+                      - Upper tray (source zone)
+
+                        Displays the drawn letter tiles (7, 9, or 10) or the drawn number plaques (4 or 6) alongside the target
+                        number badge.
+
+                      - Lower tray (construction zone)
+
+                        Displays the player's assembled word slots or sequential arithmetic operation lines (a [op] b = c).
+
+                      - Action bar
+
+                        Clear/Reset, Undo/Backspace, Shuffle source tiles (letters round only), and Validate/Submit.
+
+                4.  Round resolution and lexical explorer modal:
+
+                      - Displays each player's submitted answer, validation badge (valid, invalid, length/result mismatch,
+                        calculation error, or timeout), points awarded (including punitive opponent awards), and updated
+                        standings.
+
+                      - Displays the solver's optimal solution(s): the longest valid word(s) in letters rounds, or the
+                        minimal-step exact/closest arithmetic sequence in numbers rounds.
+
+                      - Interactive word inspection: tapping any word displayed on screen opens the Word Inspection Sheet with
+                        external dict:// and HTTPS lookup triggers, editable personal notes, and bookmarking controls.
+
+                5.  Training suite hub:
+
+                      - Personal vocabulary and definition trainer (with due-review counter).
+
+                      - Anagram and morphological extension drills.
+
+                      - Multiplication tables, elementary operations (+, -, ×, ÷), and complements trainer.
+
+                      - Parenthesised expressions and algebraic laws trainer.
+
+                      - Progressive step-by-step numbers game trainer.
+
+                      - Daily challenge and cross-multiplication grids (multiplications croisées).
+
+                6.  Personal vocabulary notebook:
+
+                      - Filterable by gameplay locale, mastery level (0 to 5), grammatical category, and search query.
+
+                      - Displays saved orthography, user-entered note/definition, external dictionary lookup buttons, date added,
+                        and edit/delete/reset mastery controls.
+
+                7.  Offline language pack manager (Settings):
+
+                    Lists all 9 default locales (and any added future locales) with their download status, storage footprint,
+                    configurable external dictionary URL template, and buttons to Download for offline use or Remove cached
+                    dictionary.
+      - head  : = Core match finite state machine
+      - head  : == Match-level round alternation
+        body  : |
+                  - 2, 4, 5, or 6 players: Letters -> Letters -> Numbers (repeated per configured cycle count).
+                  - 3 players: Letters -> Letters -> Letters -> Numbers (repeated per configured cycle count).
+                  - Solo mode: User selects either standard alternation (Letters -> Letters -> Numbers), Letters only,
+                    or Numbers only.
+      - head  : == Round-level state transitions
+        body  : |
+                    [ROUND-INIT]
+                         │  Verify binary dictionary and locale configuration loaded
+                         ▼
+                    [DRAW-PHASE]
+                         │  Generate tiles/plaques and target -> trigger background solver
+                         ▼
+                    [REFLECTION-PHASE]
+                         │  Countdown timer active; players construct solutions
+                         ▼
+                    [SUBMISSION-PHASE]
+                         │  Capture solo input or sequential blind pass-and-play claims
+                         ▼
+                    [RESOLUTION-AND-SCORING]
+                         │  Validate entries, apply scoring/punitive rules, expose explorer
+                         ▼
+                    [NEXT-ROUND or MATCH-SUMMARY]
+
+                ROUND-INIT
+                :   Ensures the active locale's binary dictionary and configuration are loaded. If unavailable offline and
+                    uncached, displays a prompt to select a cached locale or reconnect.
+
+                DRAW-PHASE
+                :   Letters round
+                    :   In multiplayer, players alternate tapping Vowel or Consonant until all slots (7, 9, or 10) are filled. In
+                        solo mode, the player may either tap Vowel/Consonant per slot or tap Auto-draw for an instant balanced
+                        rack. Immediately upon the final tile reveal, the background letters solver starts.
+
+                    Numbers round
+                    :   The system draws 6 plaques (4 in junior mode) and generates the target integer (101–999, or 10–99 in
+                        junior mode). Immediately upon reveal, the background numbers solver starts.
+
+                REFLECTION-PHASE
+                :   - Timer counts down (45s standard, 90s junior/relaxed, or disabled in untimed mode).
+                    - In solo mode, the player assembles their word or calculation directly in the lower tray.
+                    - In local pass and play, the shared screen displays only the upper tray and timer; players work mentally or
+                      on paper until the timer expires.
+
+                SUBMISSION-PHASE
+                :   Solo mode
+                    :   Tapping Validate before 00:00 locks the submission immediately. At 00:00, the current lower tray state is
+                        automatically captured:
+
+                          - In letters rounds, the contiguous tiles currently placed in the lower tray are submitted.
+
+                          - In numbers rounds, the system captures strictly the player's explicitly highlighted intermediate
+                            plaque, or if none was manually tapped, the final computed operation line (C of the last
+                            A [op] B = C step). If zero operations were performed, the system captures the single initial plaque
+                            closest to the target.
+
+                        Pass and play (local multiplayer): At 00:00, the device transitions through sequential blind entry
+                        screens for Player 1 through Player N:
+
+                        1.  Player k declares their claimed word length $L-{\text{claimed}}$ (or claimed numerical result
+                            $R-{\text{claimed}}$.
+
+                        2.  Player k enters their word or calculation steps on the board and taps Lock in.
+
+                        3.  The board clears immediately before handing the device to Player k+1.
+                RESOLUTION-AND-SCORING
+                :   Executes validation, computes scores and penalties, updates cumulative standings, and opens the resolution
+                    and lexical explorer modal.
+      - head  : = Detailed gameplay mechanics and edge cases
+      - head  : == "The longest word" (Le Mot le Plus Long)
+      - head  : === Weighted tile draw algorithm and quotas
+        body  : |
+                  - Tiles are drawn independently from the active locale's vowel pool and consonant pool using weighted
+                    probabilities equal to the official letter frequencies defined in Section 9.
+
+                  - Automatic quota enforcement
+
+                               Draw  Vowels       Consonnants
+                      ------------- ------------ --------------
+                       10-tile draw  3 to 5       5 to 7
+                        9-tile draw  3 to 4       5 to 6
+                        7-tile draw  2 to 3       4 to 5
+
+                      During manual Vowel/Consonant selection, once the maximum allowed consonants (total - minVowels) or maximum
+                      allowed vowels (total - minConsonants) have been drawn, the depleted button disables automatically so every
+                      draw remains solvable.
+
+                  - Duplicate caps: No single vowel may be drawn more than 3 times; no single consonant (or digraph) may be drawn
+                    more than 2 times.
+
+                  - Zero-frequency exclusion: Characters with 0.00% weight in the active locale (J, K, W, X, Y in IT) are
+                    excluded from the draw pool.
+
+                  - Unplayable draw safeguard: If the background solver determines that maxWordLength < 2 for a generated draw,
+                    the system silently regenerates the draw before presenting it to the players.
+      - head  : === Input handling and orthographic normalisation
+        body  : |
+                  - Touch / pointer
+
+                    Tapping an upper tile moves it to the leftmost empty slot in the lower tray. Tapping a lower tile returns it
+                    to its upper slot. Tapping Shuffle randomly reorders remaining upper tiles.
+
+                  - Physical keyboard mapping
+
+                      - Base-letter folding
+
+                        Typing a diacritical character automatically maps to its official alphabet tile (e.g., typing é, è, ê,
+                        or ë selects E in FR; typing ä, ö, or ü selects A, O, or U in DE; typing á, é, í, ó, ú, or ü selects A,
+                        E, I, O, or U in ES).
+
+                      - Official standalone letters preserved
+
+                        Typing ñ in ES selects Ñ (never N); typing ß in DE selects ẞ (typing ss selects two S tiles if
+                        available); typing ç, ğ, ö, ş, or ü in TR selects those exact official tiles.
+
+                      - Turkish I / İ strict case-folding (TR)
+                          - Lowercase i and uppercase İ map exclusively to the dotted İ tile.
+                          - Lowercase ı and uppercase I map exclusively to the dotless I tile.
+
+                      - Serbian digraph composition (RS Latin)
+                          - Digraphs Dž, Lj, and Nj occupy single tiles and count as 1 letter unit.
+                          - On a physical keyboard, typing D followed within 500 ms by Z (or Ž), L + J, or N + J binds the
+                            corresponding Dž, Lj, or Nj tile if available in the upper tray; if no digraph tile is present, it
+                            binds the two individual letter tiles (D + Z, L + J, N + J) if available.
+
+                      - Backspace / delete
+
+                        Removes the rightmost tile from the lower construction tray and returns it to the upper tray.
+      - head  : === Validation, scoring, and edge-case rules
+        body  : |
+                Validity criteria:
+
+                1.  Uses only tiles present in the drawn rack, respecting tile multiplicity.
+                2.  Contains at least 2 tiles.
+                3.  Exists in the active locale's compiled DAWG dictionary.
+                4.  In pass and play, the actual tile count $L_{\text{actual}}$ of the submitted word must strictly equal the
+                    player's declared length $L_{\text{claimed}}$.
+
+                Solo scoring:
+
+                  - Valid word of length L tiles: awards L points.
+                  - Maximum-length bonus: awards +3 bonus points if $L = L_{\max}$ (the longest word length found by the solver).
+                  - Invalid word or empty submission: 0 points.
+
+                Multiplayer scoring (1987 punitive ruleset):
+
+                1.  Players are ordered descending by their declared word length $L_{\text{claimed}}$.
+                2.  The highest claimant's word is validated first.
+                3.  If valid ($L_{\text{actual}} = L_{\text{claimed}}$ and word exists in dictionary): That player scores
+                    $L_{\text{claimed}}$ points. Any other player who also submitted a valid word of the exact same length
+                    $L_{\text{claimed}}$ (whether the exact same word or a different valid word of equal length) also scores
+                    $L_{\text{claimed}}$ points. Players with shorter words ($<L_{\text{claimed}}$) score 0 points.
+                4.  If invalid (word absent from dictionary, unavailable tiles used, or $L_{\text{actual}} \neq
+                    L_{\text{claimed}}$): The offending player scores 0 points, and each opponent is immediately awarded
+                    $L_{\text{claimed}}$ points. Validation then continues to the next highest remaining claimant so they may
+                    still earn points for a valid word.
+      - head  : == The numbers game (« Le compte est bon »)
+      - head  : === Plaque set and draw rules
+        body  : |
+                  - Standard 24-plaque set: {1, 1, 2, 2, 3, 3, 4, 4, 5, 5, 6, 6, 7, 7, 8, 8, 9, 9, 10, 10, 25, 50, 75, 100}.
+                  - Draw: 6 plaques drawn uniformly without replacement (4 plaques in junior mode).
+                  - Target: Uniform random integer in [101, 999] ([10, 99] in junior mode).
+      - head  : === Step-by-step equation builder and edge cases
+        body  : |
+                Operation workflow:
+
+                1.  Player taps an active plaque (initial or intermediate result) → highlighted as Operand A.
+                2.  Player taps an operator (+, -, ×, ÷).
+                3.  Player taps a second active plaque → highlighted as Operand B.
+                4.  System validates the operation and appends the line A [op] B = C to the lower tray, marking A and B as
+                    consumed and adding C as a selectable intermediate plaque.
+
+                Forbidden operation handling:
+
+                  - Subtraction yielding zero or negative (A - B ≤ 0)
+
+                    Blocked immediately with a visual shake and inline notice (Result must be a positive integer).
+
+                  - Non-exact division (B = 0 or $A \bmod B \neq 0$)
+
+                    Blocked immediately with an inline notice (Division must leave no remainder).
+
+                  - Trivial identity operations (A × 1 or A ÷ 1)
+
+                    Permitted in player input (so players are never confused by blocked buttons), though pruned internally by the
+                    solver.
+
+
+                Declared result selection: the player may tap any generated intermediate plaque (or initial plaque) to explicitly
+                highlight it as their final declared result; if none is explicitly tapped, the result C of the final operation
+                line is used (or the closest initial plaque if zero operations were performed).
+      - head  : === Scoring and tie-breaking rules
+        body  : |
+                Let $D = \vert{}\text{Target} - \text{DeclaredResult}\vert{}$.
+
+                Classic 1987 ruleset:
+
+                  - Exact target (D = 0)
+
+                    6 points awarded to every player who achieved D = 0.
+
+                  - Closest approximation (no player achieved D = 0)
+
+                    3 points awarded to every player tied for the minimum valid distance D across all valid submissions
+                    (including ties where one player used operations and another achieved the exact same distance D using a
+                    single initial plaque without operations).
+
+                  - Punitive rule (invalid step, unverified claim, or pass-and-play mismatch where
+                    $R_{\text{actual}} \neq R_{\text{claimed}}$)
+
+                    0 points to the erring player; 6 points (if claiming D = 0) or 3 points (if claiming D > 0) awarded to each
+                    opponent.
+
+                Modern configurable ruleset:
+
+                  - Multiplayer
+
+                    Exact target (D = 0) awards 10 points; closest approximation awards 7 points to all players tied for minimum
+                    valid D.
+
+                  - Solo mode enhancement
+
+                    Exact target (D = 0) awards 10 points; approximation awards 7 points only if D ≤ 10 or if $D =
+                    D_{\text{solver}}$ (preventing wildly inaccurate guesses from earning full approximation points in solo
+                    play).
+      - head  : = Post-round lexical explorer and external dictionary integration
+        body  : |
+                Because compiled Hunspell DAWGs validate orthography without bundled prose definitions, the application provides
+                a dedicated Word Inspection Sheet backed by local user notes and external dictionary links:
+
+                  - Trigger
+
+                    Available during the RESOLUTION_AND_SCORING modal after any letters round or anagram training session, or
+                    from the Personal Vocabulary Notebook.
+
+                  - Interactive word list
+
+                    Displays all words submitted by players alongside the top valid words discovered by the solver (grouped by
+                    tile length descending, up to 20 words per length tier with a Show more expansion toggle).
+
+                  - Word Inspection Sheet workflow
+
+                    Tapping any word opens a slide-over/inline sheet displaying:
+
+                    1.  Orthography display
+
+                        The word's normalised tile sequence, alongside its canonical diacritical spelling if previously saved by
+                        the user (or an editable canonical spelling field so the user can record exact accents such as ÉLÉPHANT
+                        or CÔTÉ).
+
+                    2.  External dictionary lookup actions:
+
+                          - Open in local dictionary (dict://): Triggers the RFC 2229 dict://<word> URI scheme configured for
+                            that locale to open the word in a locally installed dictd client or OS dictionary bridge.
+
+                          - Open in web dictionary (HTTPS): Opens the locale's configurable HTTPS dictionary URL template (e.g.,
+                            Wiktionary or authoritative national dictionary) in a new browser tab when online.
+
+                    3.  Personal note / definition editor
+
+                        An editable text area allowing the user to write or paste their own definition, translation, or mnemonic
+                        gloss, paired with a grammatical category selector (Noun, Verb, Adjective, Adverb, Other).
+
+                    4.  Save to personal vocabulary button
+
+                        Persists the word, canonical spelling, grammatical tag, and user-entered note to IndexedDB under (Profile
+                        ID, Gameplay Locale).
+      - head  : = Educational and cognitive training suite specifications
+      - head  : == Personal vocabulary lists and spaced-repetition trainer
+      - head  : === Storage and partitioning rules
+        body  : |
+                  - Strictly isolated per (Profile ID, Gameplay Locale) pair.
+
+                  - Each entry tracks:
+
+                      ------------------- ---------------------------------------------------------------------------------------
+                      canonicalWord       Display spelling (with user-confirmed diacritics, or dual-script pair for RS).
+
+                      tiles               Normalised tile array for anagram reconstruction.
+
+                      partOfSpeech        Grammatical category tag.
+
+                      userNote            User-entered definition, translation, or gloss persisted in IndexedDB.
+
+                      masteryLevel        Integer from 0 (new/unlearned) to 5 (mastered).
+
+                      nextReviewTimestamp Scheduled due date calculated via an adapted SM-2 spaced-repetition interval (0 ->
+                                          immediate, 1 -> +1 day, 2 -> +3 days, 3 -> +7 days, 4 -> +14 days, 5 -> +30 days).
+                      -----------------------------------------------------------------------------------------------------------
+      - head  : === Exercise modes and adaptive selection
+        body  : |
+                Learners select a locale list (filtering by Due for review, All saved words, or Needs practice [Level 0–2]) and
+                practice via three interactive formats:
+
+                1.  Note/definition-to-word reconstruction (Always available)
+
+                    Displays the user-entered note/definition and grammatical category; presents the target word's tiles shuffled
+                    in the upper tray (with 0, 2, or 4 distractor tiles depending on difficulty). The learner reconstructs the
+                    exact word.
+
+                2.  Masked spelling recall / Cloze (Always available)
+
+                    Displays the user-entered note/definition and a masked word template revealing only the first and last tiles
+                    (e.g., É _ _ _ _ _ _ T), requiring the learner to fill in the missing tiles.
+
+                3.  Word-to-note multiple choice (Conditionally enabled)
+
+                    Displays a saved word and presents 4 notes/definitions (1 target note + 3 distractors drawn from other saved
+                    words in that locale). Enabled only when the active profile has at least 4 saved words with non-empty notes
+                    in that locale; otherwise hidden/disabled in favour of modes 1 and 2.
+      - head  : === Mastery progression and early-practice rules
+        body  : |
+                Scheduled review (now >= nextReviewTimestamp):
+
+                  - Answering correctly on the first attempt increments masteryLevel by +1 (up to 5) and updates
+                    nextReviewTimestamp according to the SM-2 schedule.
+
+                  - Answering incorrectly immediately resets masteryLevel to 0, sets nextReviewTimestamp to now, and queues the
+                    word for re-testing within the same session.
+
+                Early / off-schedule practice (now < nextReviewTimestamp, via All saved words or Needs practice):
+
+                  - Answering correctly updates session accuracy statistics without incrementing masteryLevel or pushing
+                    nextReviewTimestamp forward (preventing cramming inflation).
+
+                  - Answering incorrectly immediately resets masteryLevel to 0 and sets nextReviewTimestamp to now (due
+                    immediately).
+      - head  : == Anagram and morphological extension drills
+        body  : |
+                  - Sub-anagram quota drill
+
+                    Generates a rack of 6 to 9 tiles with a clear goal (e.g., Find 6 valid words of 5 or more tiles) without time
+                    pressure, featuring a live progress bar of found words grouped by length.
+
+                  - Morphological extension drill
+
+                    Displays a valid 5- or 6-tile root word already placed in the lower tray alongside 2 or 3 additional tiles in
+                    the upper tray, challenging the learner to insert or append the extra tiles to form a valid 7- or 8-tile word
+                    (training prefixes, suffixes, plurals, and verb conjugations).
+
+                  - Vocabulary frequency filter
+
+                    Learners may restrict generated drills to Common vocabulary (top 25,000 most frequent words, suited for
+                    children and language learners) or Full dictionary.
+      - head  : == Multiplication tables, elementary operations, and complements trainer
+      - head  : === Five progressive difficulty tiers (age 10 to older adults)
+        body  : |
+                  --------------------------------------------------------------------------------------------------------------
+                   Tier  Target profile      Operations     Operand and result specifications
+                  ------ ------------------- -------------- ----------- --------------------------------------------------------
+                   1     Age 10 /             +, -, ×       Addition/subtraction within 1--50 (no double carrying);
+                         foundational                       multiplication tables 2× through 10×.
+
+                   2     Age 10--12 /         +, -, ×, ÷    Addition/subtraction within 10--200 (with carrying/borrowing);
+                         elementary                         full tables up to 12×12; exact integer divisions up to 144 ÷ 12.
+
+                   3     teens & adults /     +, -, ×, ÷,   Two-digit by one-digit multiplication (13 × 4 to 19 × 9); exact
+                         intermediate         complements   divisions (150--500 by 12--25); Complements to 100 and 500.
+
+                   4     numbers game prep /  +, -, ×, ÷,   Large-plaque multiples (25, 50, 75, 100 × 3--12); exact
+                         advanced             complements   divisions by 25, 50, 75; two-digit products (14 × 15, 16 × 25);
+                                                            Complements to 1,000.
+
+                   5     expert / cognitive   +, -, ×, ÷,   Three-digit addition/subtraction (487 + 368), multi-digit products
+                         challenge            complements   (24 × 35), large exact quotients (936 ÷ 18), and rapid complement
+                                                            chaining.
+                  --------------------------------------------------------------------------------------------------------------
+      - head  : === Adaptive weak-spot targeting
+        body  : |
+                  - The trainer records accuracy and response time per operation type and per multiplication fact (a × b).
+
+                  - Facts with < 80% accuracy or slow response times are weighted higher in subsequent sessions so learners
+                    systematically master difficult combinations (such as 7 × 8, 6 × 9, or 75 × 6).
+      - head  : == Parenthesised expressions and algebraic laws trainer
+      - head  : === Pedagogical rules and expression generator
+        body  : |
+                All generated expressions guarantee strictly positive integer intermediate and final results. Exercises are
+                grouped into four progressive sub-modes:
+
+                1.  Operator precedence (BODMAS/PEMDAS basics)
+
+                    Contrasting (a + b) × c vs a + (b × c) and (a - b) ÷ c vs a - (b ÷ c) to eliminate left-to-right parsing
+                    errors.
+
+                2.  Associative laws (addition and multiplication)
+
+                    Expressions structured so regrouping via parentheses creates round numbers (10, 50, 100), e.g.:
+
+                      - (37 + 46) + 14 → regroup as 37 + (46 + 14) = 37 + 60 = 97.
+                      - (18 × 25) × 4 → regroup as 18 × (25 × 4) = 18 × 100 = 1800.
+
+                3.  Non-associative traps (subtraction and division)
+
+                    Expressions explicitly testing why parentheses cannot be shifted arbitrarily in subtraction or division:
+
+                      - 80 - (35 - 15) = 80 - 20 = 60 vs (80 - 35) - 15 = 45 - 15 = 30.
+                      - 120 ÷ (12 ÷ 3) = 120 ÷ 4 = 30 vs (120 ÷ 12) ÷ 3 = 10 ÷ 3
+                        (invalid non-integer trap highlighted pedagogically).
+
+                4.  Distributive property shortcuts: Factoring or expanding expressions for rapid mental calculation:
+
+                      - 14 × (100 + 3) = (14 × 100) + (14 × 3) = 1400 + 42 = 1442.
+                      - (75 × 6) + (25 × 6) = (75 + 25) × 6 = 100 × 6 = 600.
+      - head  : === Interactive exercise formats
+        body  : |
+                  - Guided step-by-step evaluation
+
+                    For nested expressions such as ((12 + 8) × 5) - 25, the learner evaluates the highlighted innermost
+                    parenthesised group first (20), watches the expression simplify dynamically to (20 × 5) - 25, and computes
+                    the final answer (75).
+
+                  - Associativity regrouping challenge
+
+                    Displays an ungrouped 3-term expression (19 × 50 × 2) and presents 3 parenthesised choices ((19 × 50) × 2, 19
+                    × (50 × 2), (19 × 2) × 50); the learner selects the most efficient mental grouping and then enters the result
+      - head  : == Progressive step-by-step numbers game trainer and daily challenges
+        body  : |
+                Three guided difficulty levels:
+
+                  -  Level 1 (Age 10+): 4 plaques, 2-digit target (10–99), guaranteed solvable in 1 or 2 steps.
+                  -  Level 2 (Intermediate): 5 plaques, 3-digit target (101–500), guaranteed solvable in 2 or 3 steps.
+                  -  Level 3 (Full rules): 6 plaques, 3-digit target (101–999), full 24-plaque pool.
+
+                Three-tier progressive hint system (untimed practice):
+
+                  -  Hint 1 (Plaque highlight): Pulses two plaques used in the first step of the solver's shortest solution.
+                  -  Hint 2 (First step reveal): Displays the exact first equation (a [op] b = c) and adds c to the board.
+                  -  Hint 3 (Full solution): Displays the complete minimal-step sequence.
+
+                Daily challenge & cross-multiplication grids (multiplications croisées):
+
+                  - Deterministic daily challenge
+
+                    One mixed challenge per calendar date (10-letter draw + 6-plaque numbers draw) generated from a date-seeded
+                    PRNG so all players on the same date face identical draws.
+
+                  - Cross-multiplication grids (multiplications croisées):
+
+                      - Available in 3 × 3 (Easy and Standard) and 4 × 4 (Expert) formats, displaying row products at the right
+                        margin and column products at the bottom margin.
+
+                      - Interior cells are populated strictly from the integer domain 1 through 9 inclusive.
+
+                      - 3 × 3 Easy: Allows digit repetition within rows and columns, with 2 pre-filled anchor cells.
+
+                      - 3 × 3 Standard & 4 × 4 Expert: Enforces unique digits per row and per column (Latin square / Kakuro-style
+                        constraint) and guarantees a unique mathematical solution per generated grid.
+      - head  : = Multiplayer and offline workflows
+      - head  : == Local "pass and play" (2 to 6 players — Phase 1)
+        body  : |
+                  - Shared board
+
+                    All players watch the draw and reflection countdown together.
+
+                  - Privacy handoff
+
+                    At 00:00, a full-screen privacy curtain displays "Pass device to [Player N]" with a Ready button so previous
+                    entries are never visible to subsequent players.
+
+                  - Simultaneous reveal
+
+                    After the final player locks in their submission, the resolution screen displays all players' submissions,
+                    validity statuses, scores, and solver benchmarks side by side.
+      - head  : == Online peer-to-peer multiplayer (Optional Phase 2)
+        body  : |
+                  - Scope boundary
+
+                    Deferred to Phase 2; remote session options are gracefully hidden when offline or when Phase 2 transport is
+                    disabled.
+
+                  - Session lifecycle
+
+                    Host creates a room and shares a session code/QR offer; up to 5 guests join via WebRTC peer connection.
+
+                  - Synchronised clock
+
+                    Host broadcasts the round seed and UTC start timestamp; clients render local countdowns synchronised against
+                    the host's timestamp with a 2-second network grace buffer for final auto-submissions.
+      - head  : == Offline pack management and degraded mode
+        body  : |
+                  - Pre-caching UI
+
+                    Users can view installed locale dictionaries, see exact storage size per locale, trigger background downloads
+                    for offline use, or delete unused locale caches.
+
+                  - Insecure HTTP fallback
+
+                    When opened on an insecure non-loopback HTTP address where the browser disables ServiceWorker, the app
+                    suppresses registration errors, displays a non-intrusive Session-only mode (offline cache disabled)
+                    indicator, and runs all gameplay and solvers normally in memory.
+      - head  : = Reference linguistic data baseline
+        body  : |
+                All letter frequencies (in percent) and official glyph mappings below govern the weighted tile generator,
+                keyboard normalisation, and dictionary compilation across the 9 default locales:
+      - head  : == Official letter frequencies by locale (%)
+        body  : |
+                  Ch           DE      GB      US      ES      FR      IT      PT      RS      TR
+                  ------ ----- ------- ------- ------- ------- ------- ------- ------- ------- -------
+                  size   ---   27      26      26      27      26      26      26      30      29
+                  A      А     6.12    8.34    8.34    12.16   8.70    11.00   13.52   11.86   11.57
+                  B      Б     1.96    1.54    1.54    1.49    0.93    1.05    1.01    1.54    2.83
+                  C      Ц     3.16    2.73    2.73    3.87    3.15    4.30    3.75    1.01    1.12
+                  Ć      Ћ     ---     ---     ---     ---     ---     ---     ---     0.51    ---
+                  Č      Ч     ---     ---     ---     ---     ---     ---     ---     0.84    ---
+                  Ç      ---   ---     ---     ---     ---     ---     ---     ---     ---     1.35
+                  D      Д     4.98    4.14    4.14    4.67    3.55    3.39    4.21    3.72    4.62
+                  Đ      Ђ     ---     ---     ---     ---     ---     ---     ---     0.26    ---
+                  Dž     Џ     ---     ---     ---     ---     ---     ---     ---     0.04    ---
+                  E      Е     16.93   12.60   12.60   14.08   17.84   11.97   14.07   8.84    9.39
+                  F      Ф     1.49    2.03    2.03    0.69    0.96    1.01    1.07    0.29    0.53
+                  G      Г     3.02    1.92    1.92    1.00    0.97    1.65    1.08    1.77    1.50
+                  Ğ      ---   ---     ---     ---     ---     ---     ---     ---     ---     0.91
+                  H      Х     4.98    6.11    6.11    1.18    1.08    1.43    1.22    0.58    1.33
+                  I      И     8.02    6.71    6.71    5.98    6.97    10.27   5.67    9.64    3.84
+                  İ      ---   ---     ---     ---     ---     ---     ---     ---     ---     8.61
+                  J      Ј     0.24    0.23    0.23    0.52    0.71    0.00    0.30    3.47    0.16
+                  K      К     1.32    0.87    0.87    0.11    0.16    0.00    0.13    3.78    4.70
+                  L      Л     3.60    4.24    4.24    5.24    5.68    5.70    3.00    3.07    6.08
+                  Lj     Љ     ---     ---     ---     ---     ---     ---     ---     0.46    ---
+                  M      М     2.55    2.53    2.53    3.08    3.23    2.87    5.07    3.04    3.44
+                  N      Н     10.53   6.80    6.80    6.83    6.42    7.02    5.02    6.14    6.80
+                  Nj     Њ     ---     ---     ---     ---     ---     ---     ---     0.70    ---
+                  Ñ      ---   ---     ---     ---     0.17    ---     ---     ---     ---     ---
+                  O      О     2.54    7.70    7.70    9.20    5.35    10.08   10.44   9.30    3.59
+                  Ö      ---   ---     ---     ---     ---     ---     ---     ---     ---     0.71
+                  P      П     0.67    1.66    1.66    2.89    3.03    2.96    3.01    3.12    0.75
+                  Q      ---   0.02    0.09    0.09    1.11    0.89    0.45    1.10    ---     ---
+                  R      Р     6.89    5.68    5.68    6.41    6.43    6.19    6.73    5.86    6.81
+                  S      С     6.42    6.11    6.11    7.20    7.91    5.48    7.35    4.94    3.27
+                  Š      Ш     ---     ---     ---     ---     ---     ---     ---     0.84    ---
+                  Ş      ---   ---     ---     ---     ---     ---     ---     ---     ---     1.56
+                  ẞ      ---   0.37    ---     ---     ---     ---     ---     ---     ---     ---
+                  T      Т     5.79    9.37    9.37    4.60    7.11    6.97    5.07    4.15    3.30
+                  U      У     4.48    2.85    2.85    4.69    6.14    3.28    4.57    4.35    3.42
+                  Ü      ---   ---     ---     ---     ---     ---     ---     ---     ---     1.77
+                  V      В     0.84    1.06    1.06    1.05    1.83    1.75    1.72    3.70    1.73
+                  W      ---   1.78    2.34    2.34    0.04    0.04    0.00    0.05    ---     ---
+                  X      ---   0.05    0.20    0.20    0.14    0.42    0.00    0.28    ---     ---
+                  Y      ---   0.05    2.04    2.04    1.09    0.19    0.00    0.04    ---     2.73
+                  Z      З     1.21    0.06    0.06    0.47    0.21    0.85    0.45    1.72    1.43
+                  Ž      Ж     ---     ---     ---     ---     ---     ---     ---     0.47    ---
+      - head  : == Official glyphs and accepted diacritical variants by locale
+        body  : |
+                  Ch         DE     GB    US    ES        FR              IT           PT              RS    TR
+                  ---- ----- ------ ----- ----- --------- --------------- ------------ --------------- ----- ------
+                  A    А     A, Ä   A     A     A, Á      A, À, Â, Æ      A, À, Á      A, À, Á, Â, Ã   A     A, Â
+                  B    Б     B      B     B     B         B               B            B               B     B
+                  C    Ц     C      C     C     C         C, Ç            C            C, Ç            C     C
+                  Ć    Ћ     -      -     -     -         -               -            -               Ć     -
+                  Č    Ч     -      -     -     -         -               -            -               Č     -
+                  Ç    -     -      -     -     -         -               -            -               -     Ç
+                  D    Д     D      D     D     D         D               D            D               D     D
+                  Đ    Ђ     -      -     -     -         -               -            -               Đ     -
+                  Dž   Џ     -      -     -     -         -               -            -               Dž    -
+                  E    Е     E      E     E     E, É      E, É, È, Ê, Ë   E, È, É      E, É, Ê         E     E
+                  F    Ф     F      F     F     F         F               F            F               F     F
+                  G    Г     G      G     G     G         G               G            G               G     G
+                  Ğ    -     -      -     -     -         -               -            -               -     Ğ
+                  H    Х     H      H     H     H         H               H            H               H     H
+                  I    И     I      I     I     I, Í      I, Î, Ï         I, Ì, Í, Î   I, Í            I     I
+                  İ    -     -      -     -     -         -               -            -               -     İ, Î
+                  J    Ј     J      J     J     J         J               J            J               J     J
+                  K    К     K      K     K     K         K               K            K               K     K
+                  L    Л     L      L     L     L         L               L            L               L     L
+                  Lj   Љ     -      -     -     -         -               -            -               Lj    -
+                  M    М     M      M     M     M         M               M            M               M     M
+                  N    Н     N      N     N     N         N               N            N               N     N
+                  Nj   Њ     -      -     -     -         -               -            -               Nj    -
+                  Ñ    -     -      -     -     Ñ         -               -            -               -     -
+                  O    О     O, Ö   O     O     O, Ó      O, Ô, Œ         O, Ò, Ó      O, Ó, Ô, Õ      O     O
+                  Ö    -     -      -     -     -         -               -            -               -     Ö
+                  P    П     P      P     P     P         P               P            P               P     P
+                  Q    -     Q      Q     Q     Q         Q               Q            Q               -     -
+                  R    Р     R      R     R     R         R               R            R               R     R
+                  S    С     S      S     S     S         S               S            S               S     S
+                  Š    Ш     -      -     -     -         -               -            -               Š     -
+                  Ş    -     -      -     -     -         -               -            -               -     Ş
+                  ẞ    -     ẞ      -     -     -         -               -            -               -     -
+                  T    Т     T      T     T     T         T               T            T               T     T
+                  U    У     U, Ü   U     U     U, Ú, Ü   U, Ù, Û, Ü      U, Ù, Ú      U, Ú            U     U
+                  Ü    -     -      -     -     -         -               -            -               -     Ü, Û
+                  V    В     V      V     V     V         V               V            V               V     V
+                  W    -     W      W     W     W         W               W            W               -     -
+                  X    -     X      X     X     X         X               X            X               -     -
+                  Y    -     Y      Y     Y     Y         Y, Ÿ            Y            Y               -     Y
+                  Z    З     Z      Z     Z     Z         Z               Z            Z               Z     Z
+                  Ž    Ж     -      -     -     -         -               -            -               Ž     -
+      - head  : = SOW reconciliation note
+        body  : |
+                This note formally resolves minor functional variances and scope refinements identified between the Statement of
+                Work (SOW) and the Functional Requirements Document (FRD). In accordance with project governance, the FRD
+                supersedes the SOW on functional mechanics and serves as the authoritative baseline for implementation, automated
+                testing, and Milestone acceptance.
+
+                1.  Multiplayer letters punitive scoring rule
+
+                      - SOW Baseline (section: The longest word — Scoring and penalty rule)
+
+                        > if a player submits an invalid word (not present in the official dictionary or using unavailable
+                        > tiles), that player scores 0 points and each opponent is awarded points equal to the length of the
+                        > rejected word.
+
+                      - Governing FRD Specification (section: Multiplayer scoring (1987 punitive ruleset))
+
+                        > If invalid (word absent from dictionary, unavailable tiles used, or $L_{\text{actual}} \neq
+                        > L_{\text{claimed}}$): The offending player scores 0 points, and each opponent is immediately awarded
+                        > $L_{\text{claimed}}$ points.
+
+                      - Resolution
+
+                        The FRD rule governs. Opponents are awarded points equal to the offending player's declared word length
+                        ($L_{\text{claimed}}$) rather than the physical tile count of the rejected submission. This prevents
+                        ambiguity when a player submits a shorter valid word than claimed or submits an empty rack after making a
+                        declaration.
+
+                2.  Anagram and sub-anagram drill rack size
+
+                      - SOW Baseline (section: Vocabulary and lexical training tools)
+
+                        > Targeted exercises presenting a fixed rack of letters (5 to 10 tiles) where the learner must discover
+                        > all valid words of a specified length...
+
+                      - Governing FRD Specification (section: Anagram and morphological extension drills)
+
+                        > Sub-anagram quota drill: Generates a rack of 6 to 9 tiles with a clear goal (e.g., Find 6 valid words
+                        > of 5 or more tiles)...
+
+                      - Resolution
+
+                        The FRD rule governs. Sub-anagram quota drills shall generate racks strictly within the 6 to 9 tile range
+                        (while 7- to 8-tile targets are covered separately by the Morphological extension drill).
+
+                3.  Solo numbers game approximation threshold (Modern ruleset)
+
+                      - SOW Baseline (section: The numbers game — Scoring and penalty rule)
+
+                        > Closest approximation (no exact solution submitted): 3 points (1987 ruleset) or 7 points (modern ruleset)
+                        > awarded to the player closest to the target.
+
+                      - Governing FRD Specification (section: Scoring and tie-breaking rules — Modern configurable ruleset)
+
+                        > Solo mode enhancement: Exact target (D = 0) awards 10 points; approximation awards 7 points only if
+                        > $D \le 10$ or if $D = D_{\text{solver}}$ (preventing wildly inaccurate guesses from earning full
+                        > approximation points in solo play).
+
+                      - Resolution
+
+                        The FRD rule governs. In single-player mode under the Modern ruleset, the 7-point approximation reward
+                        applies strictly when the player's declared result is within 10 units of the target ($D \le 10$) or
+                        matches the optimal solver distance ($D = D_{\text{solver}}$).
+
+                4.  Daily challenge and cross-multiplication grids (multiplications croisées)
+
+                      - SOW Baseline (section: Educational and cognitive training suite & Milestone 3)
+
+                        > Covers standalone vocabulary trainers, anagram/morphology drills, multiplication tables, parenthesised
+                        > algebraic laws, and progressive step-by-step numbers trainers without explicitly itemising daily
+                        > challenges or grid puzzles.
+
+                      - Governing FRD Specification (section: Progressive step-by-step numbers game trainer and daily challenges)
+
+                        > Includes a deterministic date-seeded Daily Challenge (10-letter draw + 6-plaque numbers draw) and
+                        > Cross-multiplication grids ($3 \times 3$ Easy/Standard and $4 \times 4$ Expert with Latin-square
+                        > uniqueness constraints).
+
+                      - Resolution
+
+                        The FRD specification governs and is formally incorporated into the Milestone 3 (Educational and cognitive
+                        training suite) deliverables within the existing Phase 1 budget allocation.
+  - section   : Technical requirements
+    contents  :
+      - head  : = Purpose and architectural overview
+        body  : |
+                This document defines the complete technical architecture, data schemas, binary file layouts, solver algorithms,
+                storage structures, build pipelines, and portability safeguards for LexiNum. It implements all contractual
+                requirements from the Statement of Work and functional workflows from the Functional Specifications.
+      - head  : == System architecture diagram
+        body  : |
+                    +-----------------------------------------------------------------------+
+                    | BUILD-TIME PIPELINE (GNU Make)                                        |
+                    |                                                                       |
+                    |  [locales/*.yaml] ───────┬──► [Rust CLI: dawg-builder (yaml-rust2)]   |
+                    |  [Hunspell .dic/.aff] ───┤           │                                |
+                    |  [Frequency lists] ──────┘           ▼                                |
+                    |                              [public/dicts/*.dawg]                    |
+                    |                                      │                                |
+                    |  [Svelte 5 + TS + CSS] ────► [Vite + Workbox] ──► [dist/ (Relative)]  |
+                    |                                                          │            |
+                    |  [make licenses] ──► [LICENSES.md]         [make verify-paths audit]  |
+                    +----------------------------------------------------------+------------+
+                                                                               │
+                    +----------------------------------------------------------v------------+
+                    | RUNTIME PWA CLIENT (Browser — Offline-First)                          |
+                    |                                                                       |
+                    |  [Svelte 5 UI (Runes: $state, $derived, $effect, $props)]             |
+                    |       │                        │                        │             |
+                    |       ▼ (postMessage)          ▼ (Async I/O)            ▼ (Synthesised)
+                    |  [Dedicated Web Worker]   [IndexedDB (idb)]      [Web Audio API Cues] |
+                    |   ├── Letters Solver       ├── profiles                               |
+                    |   └── Numbers Solver       ├── matchHistory                           |
+                    |       ▲                    ├── vocabulary                             |
+                    |       │ (Zero-copy)        └── trainerStats                           |
+                    |  [Service Worker (Workbox Two-Tier Cache: App Shell + .dawg Packs)]   |
+                    +-----------------------------------------------------------------------+
+      - head  : = Repository and filesystem layout
+        body  : |
+                All Svelte 5 rune state modules (*.svelte.ts) are strictly consolidated under src/state/, whilst pure stateless
+                domain logic resides under src/core/.
+
+                    lexinum/
+                    ├── Makefile                        # Incremental build, dictionary compilation, license & path audits
+                    ├── LICENSES.md                     # Generated attribution for upstream Hunspell packs and crates
+                    ├── package.json                    # Node/Vite/Svelte 5/idb dependencies
+                    ├── vite.config.ts                  # Relative base ('./'), YAML loader, and Workbox PWA config
+                    ├── tsconfig.json                   # Strict TypeScript compiler configuration
+                    │
+                    ├── config/
+                    │   ├── locales/                    # Single source of truth per gameplay locale
+                    │   │   ├── de-DE.yaml
+                    │   │   ├── en-GB.yaml
+                    │   │   ├── en-US.yaml
+                    │   │   ├── es-ES.yaml
+                    │   │   ├── fr-FR.yaml
+                    │   │   ├── it-IT.yaml
+                    │   │   ├── pt-PT.yaml
+                    │   │   ├── sr-Latn-RS.yaml
+                    │   │   ├── sr-Cyrl-RS.yaml
+                    │   │   └── tr-TR.yaml
+                    │   └── i18n/                       # Externalised UI translation files (Phase 1: en, fr)
+                    │       ├── en.yaml
+                    │       └── fr.yaml
+                    │
+                    ├── tools/
+                    │   ├── dawg-builder/               # Standalone Rust CLI compiler (yaml-rust2 only; zero serde)
+                    │   │   ├── Cargo.toml
+                    │   │   └── src/
+                    │   │       ├── main.rs             # CLI entry point and argument parser
+                    │   │       ├── yaml_config.rs      # Manual yaml-rust2 AST parser and validator
+                    │   │       ├── hunspell.rs         # .dic/.aff ingestion, frequency ranking, and tokenisation
+                    │   │       └── dawg.rs             # Trie construction, suffix minimisation, and binary writer
+                    │   ├── scripts/
+                    │   │   ├── verify-paths.mjs        # Post-build regex audit forbidding root-relative (/) paths
+                    │   │   └── generate-licenses.mjs   # Aggregates upstream Hunspell & Cargo license notices
+                    │   └── sources/                    # Raw upstream Hunspell .dic/.aff, license, & frequency files
+                    │
+                    ├── public/
+                    │   ├── dicts/                      # Compiled binary .dawg files generated by Rust CLI
+                    │   └── icons/                      # Relative PWA icons (192x192, 512x512, maskable)
+                    │
+                    └── src/
+                        ├── main.ts                     # Svelte 5 mount and guarded ServiceWorker registration
+                        ├── app.css                     # Global CSS custom properties (scales & WCAG AAA themes)
+                        ├── App.svelte                  # Root view router
+                        ├── core/                       # Pure stateless TypeScript domain modules
+                        │   ├── types.ts                # Strict TypeScript interfaces
+                        │   ├── locale-registry.ts      # Loader and normaliser for config/locales/*.yaml
+                        │   ├── normalizer.ts           # Diacritic folding, Turkish İ/I, Serbian digraph/script map
+                        │   ├── draw-generator.ts       # Weighted vowel/consonant draw & 24-plaque draw
+                        │   ├── prng.ts                 # Deterministic Mulberry32 PRNG (YYYY-MM-DD daily seed)
+                        │   ├── solver-words.ts         # Bitmask/frequency-pruned DAWG traversal (full & common)
+                        │   ├── solver-numbers.ts       # Canonical-pruned BFS/branch-and-bound arithmetic solver
+                        │   ├── trainers-math.ts        # Multiplication, complements, parenthesised laws, cross-grids
+                        │   ├── trainers-vocab.ts       # SM-2 spaced-repetition scheduler and drill generators
+                        │   └── audio.ts                # Zero-asset Web Audio API feedback synthesiser
+                        ├── state/                      # Svelte 5 reactive rune stores (*.svelte.ts)
+                        │   ├── i18n.svelte.ts          # Reactive UI translation store ($state / $derived)
+                        │   ├── profile.svelte.ts       # Active profile, theme, scale, and soundEnabled state
+                        │   └── game.svelte.ts          # Match finite state machine and round timers
+                        ├── workers/
+                        │   └── solver.worker.ts        # Dedicated background solver worker
+                        ├── storage/
+                        │   └── db.ts                   # Multi-store IndexedDB wrapper using `idb`
+                        └── lib/components/             # Svelte 5 UI components using native scoped <style>
+      - head  : = Declarative YAML configuration schemas
+      - head  : == Gameplay locale schema (config/locales/<locale>.yaml)
+        body  : |
+                Every gameplay locale is defined in a standalone YAML file. Adding a new language in future releases requires
+                only adding a new YAML file and placing its Hunspell source files in tools/sources/.
+
+                ```.yaml
+                id: "tr-TR"
+                short_code: "TR"
+                display_name: "Turkish"
+                script: "Latin"
+                alphabet_size: 29
+                is_default_precached: false
+      - head  : = External dictionary URI templates (zero bundled prose definitions)
+        body  : |
+                dict_uri_template: "dict://{word}"
+                web_uri_template: "https://sozluk.gov.tr{word}"
+      - head  : = Ordered official alphabet defining the 0-based charIndex in the binary .dawg
+        body  : |
+                alphabet:
+                  - { glyph: "A", type: "vowel",     weight: 11.57, variants: ["A", "Â"] }
+                  - { glyph: "B", type: "consonant", weight: 2.83,  variants: ["B"] }
+                  - { glyph: "C", type: "consonant", weight: 1.12,  variants: ["C"] }
+                  - { glyph: "Ç", type: "consonant", weight: 1.35,  variants: ["Ç"] }
+                  - { glyph: "D", type: "consonant", weight: 4.62,  variants: ["D"] }
+                  - { glyph: "E", type: "vowel",     weight: 9.39,  variants: ["E"] }
+                  - { glyph: "F", type: "consonant", weight: 0.53,  variants: ["F"] }
+                  - { glyph: "G", type: "consonant", weight: 1.50,  variants: ["G"] }
+                  - { glyph: "Ğ", type: "consonant", weight: 0.91,  variants: ["Ğ"] }
+                  - { glyph: "H", type: "consonant", weight: 1.33,  variants: ["H"] }
+                  - { glyph: "I", type: "vowel",     weight: 3.84,  variants: ["I", "ı"] }
+                  - { glyph: "İ", type: "vowel",     weight: 8.61,  variants: ["İ", "i", "Î", "î"] }
+                  # ... remaining official glyphs through Z
+                ```
+
+                Serbian (sr-Latn-RS.yaml and sr-Cyrl-RS.yaml):
+
+                  - sr-Latn-RS.yaml lists the 30 Gajica glyphs in strict alphabetical order (A, B, C, Ć, Č, D, Đ, Dž, E, ..., Lj,
+                    M, N, Nj, ..., Ž), each carrying a cyrillic_pair field ("Џ", "Љ", "Њ") for deterministic 1:1 transliteration
+                    in the Personal Vocabulary Notebook.
+
+                  - sr-Cyrl-RS.yaml lists the corresponding 30 Vukovica glyphs (А through Ж) with a latin_pair field.
+
+                Excluded letters (IT example):
+                  - J, K, W, X, and Y are included in alphabet (preserving the 26-letter index table) with weight: 0.00 so the
+                    draw generator excludes them whilst allowing foreign loanwords if present in the dictionary.
+      - head  : == UI localisation schema (config/i18n/en.yaml and fr.yaml)
+        body  : |
+                All interface labels, accessibility controls, rules explanations, and mathematical drill prompts are stored as
+                key-value string maps in config/i18n/en.yaml and config/i18n/fr.yaml, resolved at runtime with parameter
+                interpolation (e.g., `round_banner: "Round {current} of {total}"`).
+      - head  : = Rust CLI DAWG compiler specification
+      - head  : == Crate constraints and dependencies
+        body  : |
+                  - Edition: Rust 2021 (rustc >= 1.78).
+
+                  - Permitted dependencies (Cargo.toml):
+                      - `yaml-rust2 = 0.9` (pure Rust YAML 1.2 AST parser).
+
+                  - Prohibited dependencies: `serde`, `serde_yaml`, `serde_json`, `clap_derive`, or any procedural macro crates.
+                    CLI. arguments (`--config`, `--dic`, `--aff`, `--freq`, `--output`, `--max-len`) are parsed directly via
+                    `std::env::args()`.
+      - head  : == Manual yaml-rust2 AST traversal (yaml_config.rs)
+        body  : |
+                The compiler parses config/locales/<locale>.yaml using `YamlLoader::load_from_str` and walks the resulting Yaml
+                enum tree manually:
+
+                  - Asserts root document is Yaml::Hash.
+
+                  - Extracts `short_code` (Yaml::String), `alphabet_size` (Yaml::Integer), and `alphabet` (Yaml::Array).
+
+                  - Iterates over each entry in alphabet:
+
+                      - Extracts `glyph` (Yaml::String), `type` (*vowel* or *consonant*), `weight` (Yaml::Real parsed as f64),
+                        and variants (Yaml::Array of Yaml::String).
+
+                      - Validates that `alphabet.len() == alphabet_size` as usize and that no duplicate variants map to
+                        different base glyphs; aborts with a descriptive non-zero exit error on any schema mismatch.
+      - head  : == Hunspell ingestion, frequency tagging, and tokenisation (hunspell.rs)
+        body  : |
+                1.  Affix expansion: Reads the `.dic` and `.aff` files (converting legacy encodings such as ISO-8859-1,
+                    ISO-8859-2, ISO-8859-9, or WINDOWS-1251 to UTF-8 if declared in the `.aff` SET directive) and expands valid
+                    inflected forms (plurals, feminine forms, verb conjugations).
+
+                2.  Entry filtering:
+
+                      - Strips morphological flags after /.
+
+                      - Discards proper nouns (entries starting with an uppercase letter in the source `.dic` file, except
+                        German nouns where de-DE.yaml sets `allow_capitalized_nouns: true`).
+
+                      - Discards multi-word phrases, hyphenated compounds, apostrophes, and digits.
+
+                3.  Common-vocabulary frequency flagging (Top 25,000 filter):
+
+                      - Ingests an optional frequency rank list (`tools/sources/<locale>.freq.txt`, ordered descending by
+                        corpus usage).
+
+                      - Marks the top 25,000 normalised dictionary entries with `is_common = true` (if no frequency file is
+                        provided for a custom locale, defaults all entries to `is_common = true`).
+
+                4.  Locale-aware case-folding and variant mapping:
+
+                      - Turkish (tr-TR): Applies locale-specific case-folding before mapping ('i' -> 'İ', 'ı' -> 'I') so dotted
+                        and dotless I never collide.
+
+                      - Variant normalisation: Maps every character against the locale's variants lookup table to its canonical
+                        official glyph (e.g., 'é' -> 'E', 'ä' -> 'A'). Any word containing a character outside the locale's
+                        variants set is discarded.
+
+                5.  Maximal-munch tokenisation (Serbian Latin digraphs):
+
+                      - Converts the normalised string into a sequence of charIndex tokens (u8) using greedy longest-match
+                        against the locale's glyph list.
+
+                      - In sr-Latn-RS, "DŽ", "LJ", and "NJ" match single digraph tokens (charIndex for Dž, Lj, Nj) before
+                        single-letter tokens (D, L, N).
+
+                      - Filters final token sequences to length 2 <= token_count <= 10.
+      - head  : == DAWG minimisation and binary layout (dawg.rs)
+        body  : |
+                1.  Sorted insertion: Deduplicates (merging `is_common` via logical OR) and sorts all token sequences
+                    lexicographically by charIndex.
+
+                2.  Incremental suffix minimisation (Daciuk et al. algorithm)
+
+                      - Maintains a register (HashMap<NodeSignature, u32) mapping canonical node structures (`is_end_of_word`,
+                        `is_common_word`, `sorted_transitions[(char_index, child_node_id)]`) to deduplicated node IDs.
+
+                      - Because `is_common_word` is part of the terminal node signature, common and rare words sharing a suffix
+                        never collide on their terminal flag, keeping total file size < 850 KB.
+
+                3.  Zero-copy binary file layout (.dawg, little-endian):
+
+                        Offset  Size      Field               Description
+                        ------  --------  ------------------  ------------------------------------------------
+                        0x00    4 bytes   magic               ASCII "LXDG" (0x4C, 0x58, 0x44, 0x47)
+                        0x04    2 bytes   version             uint16 format version (0x0001)
+                        0x06    2 bytes   alphabet_len        uint16 number of official glyphs (N, e.g. 26..30)
+                        0x08    4 bytes   transition_count    uint32 total number of packed 32-bit transitions (M)
+                        0x0C    4 bytes   root_offset         uint32 start index in transitions array for root children
+                        0x10    Variable  alphabet_table      N entries: [uint8 byte_len][UTF-8 bytes of glyph]
+                        Aligned 4-byte    padding             Zero padding to 4-byte alignment boundary
+                        Data    M * 4 B   transitions         Contiguous uint32 array (mapped directly to Uint32Array)
+
+                4.  32-bit transition bit-packing (uint32):
+
+                      ------------------------------------------------------------------------------------------------------------
+                       Offset   Bits
+                      -------- ------ ---------------- ---------------------------------------------------------------------------
+                       31–24     8    charIndex        0 to 255
+
+                       23        1    isEndOfWord      1 = valid word termination, 0 = intermediate
+
+                       22        1    isCommonWord     1 = belongs to top 25,000 common vocabulary filter,
+                                                       0 = extended/rare lexicon
+
+                       21        1    isLastChild      1 = last sibling in current node's transition list,
+                                                       0 = sibling continues at index + 1
+
+                       20–0     21    firstChildIndex  0 to 2,097,151; 0 indicates leaf node with no children
+                      ------------------------------------------------------------------------------------------------------------
+      - head  : = Solvers, PRNG, and training engine algorithms
+      - head  : == Letters solver (solver-words.ts, < 5 ms budget)
+        body  : |
+                Zero-copy buffer loading: Loads the fetched ArrayBuffer, parses the 16-byte header and UTF-8 alphabet table once
+                per locale, and creates a direct Uint32Array view over the transitions block without allocating per-node JS
+                objects.
+
+                Traversal algorithm (frequency-pruned DFS with optional common-vocabulary filter):
+
+                  - Accepts commonOnly: boolean (enabled when the learner selects Common vocabulary in Anagram or Morphological
+                    Extension drills).
+
+                  - Converts the drawn tiles into a stack-allocated Uint8Array(alphabetLen) counting available multiplicity per
+                    charIndex.
+
+                  - Recursively traverses sibling arcs from `root_offset`:
+
+                      - Reads
+
+                            const packed = transitions[idx].
+
+                      - Extracts
+
+                            charIdx  =  packed >>> 24
+                            isEnd    = (packed >>> 23) & 1
+                            isCommon = (packed >>> 22) & 1
+                            isLast   = (packed >>> 21) & 1
+                            childIdx =  packed & 0x1FFFFF.
+
+                      - Pruning
+
+                        If `avail[charIdx] === 0`, skips the arc immediately without descending.
+
+                      - When `isEnd === 1`, records the word `if !commonOnly || isCommon === 1`.
+
+                      - Recurses into childIdx (`if childIdx !== 0`) and loops until `isLast === 1`.
+      - head  : == Numbers solver (solver-numbers.ts, < 10 ms budget)
+        body  : |
+                Search strategy (iterative deepening / breadth-first search with branch-and-bound):
+
+                  - Explores states ordered by operation count (depth = 1 through 5), guaranteeing that the first exact match
+                    (target reached) uses the minimal number of operations.
+
+                  - Tracks bestDistance and bestSteps continuously so an optimal approximate solution is always available if no
+                    exact solution exists.
+
+                Mandatory pruning rules:
+
+                1.  Canonical commutativity: Always orders operands `a >= b` for pair `(i, j)`, evaluating `a + b` and `a * b`
+                    once instead of twice.
+
+                2.  Strict positive integer domain: evaluates `a - b` only when `a > b`; evaluates `a / b` only when `b > 1` and
+                    `a % b === 0`.
+
+                3.  Identity elimination: never evaluates `a * 1` or `a / 1`.
+
+                4.  State memoisation (`Set<bigint>`): packs sorted remaining plaque values into a canonical bit-packed BigInt
+                    key so equivalent states reached via different operation orders are expanded only once.
+      - head  : == Deterministic PRNG and cross-multiplication grid generator (prng.ts & trainers-math.ts)
+        body  : |
+                Date-seeded PRNG (Mulberry32):
+
+                  - Daily challenges derive a 32-bit unsigned seed from the local calendar date string "YYYY-MM-DD" via FNV-1a
+                    hashing (seedFromDate(dateStr): number), feeding a deterministic Mulberry32 generator so all players on the
+                    same date receive identical letter draws, number plaques, and targets without a backend server.
+
+                Cross-multiplication grid generator (3 × 3 and 4 × 4 multiplications croisées):
+
+                  - Domain: Interior cells are populated strictly from the integer domain {1..9}.
+
+                  - Latin-square uniqueness (3 × 3 Standard and 4 × 4 Expert): Generates a valid Latin square over {1..9} via
+                    Fisher-Yates row/column/symbol permutations, then computes the row products (R[0..N-1]) and column products
+                    (C[0..N-1]).
+
+                  - Unique solution verification: Runs a constraint-propagation + backtracking solver over the row/column product
+                    equations (prod(row[i]) == R[i], prod(col[j]) == C[j], distinct digits per row/column). If solutionCount !== 1,
+                    the generator adds a minimal anchor clue cell (or regenerates the grid) until solutionCount === 1 is
+                    mathematically guaranteed.
+
+                  - 3 × 3 Easy mode: Allows repeated digits within rows/columns and pre-populates 2 anchor cells, verified by the
+                    same backtracking solver to guarantee a unique solution.
+      - head  : = Front-end architecture, audio, and persistence
+      - head  : == Svelte 5 runes enforcement (`src/state/*.svelte.ts` & `src/lib/components/*.svelte`)
+        body  : |
+                All reactive state stores and UI components shall use Svelte 5 runes exclusively:
+
+                  - $state for mutable reactive state (active profile, countdown remaining milliseconds, upper/lower board tiles,
+                    active arithmetic steps, modal visibility).
+
+                  - $derived and $derived.by for computed values (current word length, remaining vowel/consonant quotas,
+                    scoreboard totals, due vocabulary count).
+
+                  - $effect for side effects (countdown requestAnimationFrame loop, persisting state changes to IndexedDB,
+                    posting solve requests to the Web Worker).
+
+                  - $props() for all component inputs.
+
+                  - Strict prohibition: Legacy Svelte 4 reactive declarations ($:) and export let prop declarations are
+                    forbidden.
+      - head  : == Native scoped CSS and accessibility theming (src/app.css)
+        body  : |
+                Zero CSS frameworks: No Tailwind CSS or external CSS libraries. Every component encapsulates its layout inside a
+                native Svelte `<style>` block.
+
+                Design tokens (:root custom properties):
+
+                  - Typography scaling controlled via `data-scale="100"`, or "120", or "140" on `<html>`, scaling
+                    `--font-size-base` (1rem, 1.2rem, 1.4rem) and `--tile-size` proportionally.
+
+                  - Theme tokens controlled via `data-theme="light"`, or "dark", or "hc-light", or "hc-dark", where `hc-light`
+                    and `hc-dark` enforce WCAG AAA contrast ratios (≥ 7:1).
+
+                  - Motion control via `@media (prefers-reduced-motion: reduce)` and `data-reduced-motion="true"` overriding
+                    `--transition-duration: 0ms`.
+      - head  : == Synthesised Web Audio cues (`src/core/audio.ts`)
+        body  : |
+                Uses the browser's native AudioContext (OscillatorNode + GainNode) to generate subtle tactile clicks (tile
+                placement), gentle chimes (valid word / exact count), and soft low tones (invalid operation / timer expiration)
+                with zero external MP3/WAV audio assets.
+
+                Respects each profile's `soundEnabled: boolean` setting and lazily resumes AudioContext only after an explicit
+                user gesture.
+      - head  : == Multi-store IndexedDB schema (src/storage/db.ts using idb)
+        body  : |
+                Client-side persistence uses Jake Archibald's idb promise wrapper over native IndexedDB (lexinum-db, version 1)
+                to support multiple object stores, compound key paths, and secondary indexes:
+
+                  --------------------------------------------------------------------------------------------------------------
+                  Store name     Key path                        Indexes                         Stored record schema
+                  -------------- ------------------------------- ------------------------------- -------------------------------
+                  profiles       id (UUID)                       by_name                         { id, name, preset: 'junior' }
+
+                  matchHistory   id (UUID)                       by_profile (profileId),         { id, profileId, locale, mode,
+                                                                 by_date    (playedAt)           ruleset, finalScore,
+                                                                                                 roundsPlayed, longestWordLen,
+                                                                                                 exactNumbersCount, playedAt }
+
+                  vocabulary     \[profileId, locale,            by_profile_locale (\[profileId, { profileId, locale,
+                                 normalizedKey\]                 locale\]), by_due (\[profileId, normalizedKey, canonicalWord,
+                                                                 locale, nextReviewTimestamp\])  rsDualScript?: { latin,
+                                                                                                 cyrillic }, tiles: string\[\],
+                                                                                                 partOfSpeech, userNote,
+                                                                                                 masteryLevel: 0..5,
+                                                                                                 nextReviewTimestamp, addedAt }
+
+                  trainerStats   \[profileId, category, subKey\] by_profile (profileId)          { profileId, category: 'mult'
+                  --------------------------------------------------------------------------------------------------------------
+
+                Guest session migration: Guest records are written under profileId = "guest". When a guest creates a named
+                profile and chooses Import guest progress, a single read-write IndexedDB transaction rewrites all records
+                matching `profileId === "guest"` under the new profile's UUID.
+      - head  : = PWA portability, relative paths (./), and caching
+      - head  : == Strictly relative path enforcement
+        body  : |
+                  - vite.config.ts sets `base: './'`.
+
+                  - `manifest.webmanifest` specifies `start_url: "./"`, `scope: "./"`, and relative icon paths
+                    ("./icons/icon-192.png", "./icons/icon-512.png").
+
+                  - Web Worker instantiation uses relative module resolution
+
+                        new Worker(new URL('./workers/solver.worker.ts', import.meta.url), { type: 'module' }).
+
+                  - Dictionary binary fetches use relative URLs resolved against document.baseURI
+
+                        new URL(./dicts/${localeId}.dawg, document.baseURI).
+      - head  : == Two-tier Workbox caching and loopback guard
+        body  : |
+                Tier 1 (lexinum-app-shell-v1 — Precache):
+
+                  - Automatically precaches all built HTML, CSS, JS chunks, Web Worker bundles, icons, and the default locale
+                    dictionaries (./dicts/fr-FR.dawg and ./dicts/en-GB.dawg).
+
+                Tier 2 (lexinum-dicts-v1 — Runtime CacheFirst):
+
+                  - Matches URLs ending in `/dicts/[a-zA-Z-]+\.dawg$`.
+
+                  - Serves cached binaries immediately offline; fetches and caches new locales on first selection or via the
+                    Offline Language Pack Manager UI (which queries caches.open('lexinum-dicts-v1') to display installed
+                    locales, calculate Blob.size footprints, and delete evicted caches).
+
+                Loopback and insecure context guard:
+
+                  - Modern browsers treat http://localhost and http://127.0.0.1 as secure contexts (window.isSecureContext ===
+                    true), whereas plain HTTP over a LAN IP (http://192.168.x.x) is insecure (window.isSecureContext === false).
+
+                  - Registration executes only when 'serviceWorker' in navigator && window.isSecureContext, catching any
+                    Safari/WebKit 127.0.0.1 SecurityError gracefully without unhandled promise rejections and displaying the
+                    Session-only mode badge when unavailable.
+      - head  : = GNU Make build pipeline and automated verification
+      - head  : == Makefile targets
+        body  : |
+                  ------------------------------------------------------------------------------------------------------------
+                  Target         Prerequisites                                  Action
+                  -------------- ---------------------------------------------- ----------------------------------------------
+                  make builder   `tools/dawg-builder/Cargo.toml`,               Compiles the Rust CLI compiler
+                                 `tools/dawg-builder/src/\*.rs`                 (`cargo build --release`).
+
+                  make           `config/locales/*.yaml`, `tools/sources/*`,    Runs the Rust CLI for each of the 9 locales
+                  dictionaries   make builder                                   (10 .dawg files including sr-Latn-RS.dawg and
+                                                                                sr-Cyrl-RS.dawg) into public/dicts/.
+
+                  make licenses  `tools/sources/\*.LICENSE`,                    Executes node
+                                 `tools/dawg-builder/Cargo.lock`                `tools/scripts/generate-licenses.mjs` to
+                                                                                aggregate upstream Hunspell dictionary
+                                                                                licenses and Rust crate attributions into
+                                                                                LICENSES.md.
+
+                  make build     `package.json`, `src/\*\*/\*`,                 Executes `tsc --noEmit strict type-check`
+                                 `config/\*\*/\*`z, make dictionaries,          followed by vite build into `dist/`.
+                                 make licenses
+
+                  make           make build                                     Runs `node tools/scripts/verify-paths.mjs`
+                  verify-paths                                                  to audit all files in dist/.
+
+                  make test      `src/\*\*/\*`, make dictionaries               Executes unit and integration test suites
+                                                                                (DAWG lookups, isCommon top-25k filtering, RS
+                                                                                digraph parity, TR I/İ folding, BFS solver \<
+                                                                                15 ms benchmark, and cross-grid uniqueness).
+
+                  make all       make dictionaries, make licenses, make build,  Full end-to-end verified production build.
+                                 make verify-paths, make test
+
+                  make clean                                                    Removes `dist/`, `public/dicts/\*.dawg`,
+                                                                                `LICENSES.md`, and Rust build artefacts.
+                  ------------------------------------------------------------------------------------------------------------
+      - head  : == Automated post-build relative-path audit (make verify-paths)
+        body  : |
+                `tools/scripts/verify-paths.mjs` scans every `.html`, `.js`, `.css`, and `.webmanifest` file inside `dist/`:
+
+                  - Checks for forbidden root-relative attribute/URL patterns
+
+                    `(href|src|start_url|scope)\s*[:=]\s*["']\/[^\/]` and `fetch\(\s*["']\/`.
+
+                  - Verifies that `dist/manifest.webmanifest` contains `"start_url":"./"` and `"scope":"./"`.
+
+                  - Build failure condition
+
+                    If any root-relative reference is detected, the script prints the exact file path, line number, and offending
+                    token to stderr and exits with code 1, halting make all.
+  - section   : Next steps
+    todo-list :
+      - todo  : 1. Implement Milestone 4 UI & Storage Managers (1–2 code chunks)
+        body  : |
+                - Profile & Accessibility Settings View (SettingsView.svelte): Connect profileStore to the profiles IndexedDB
+                  store so users can create/switch profiles, trigger importGuestProgress(newId), and toggle data-theme,
+                  data-scale, data-reduced-motion, and soundEnabled.
+
+                - Offline Language Pack Manager: Query caches.open('lexinum-dicts-v1') to display cached vs. uncached .dawg
+                  sizes, download packs on demand, or delete cached packs.
+      - todo  : 2. Replace Placeholder Linguistic & PWA Assets
+        body  : |
+                - Swap the 5-word test fixtures in tools/sources/ with the full client-approved Hunspell .dic/.aff, top-25k
+                  freq.txt, and .LICENSE files, then run make clean && make all to verify .dawg sizes (< 850 KB) and
+                  LICENSES.md.
+
+                - Add public/icons/icon-192.png and public/icons/icon-512.png so the PWA manifest installs cleanly without
+                  missing icon warnings.
+      - todo  : 3. Run Final Acceptance Verification
+        body  : |
+                Test dist/index.html over HTTP subpath (/inbox/lexinum/dist/), localhost, and LAN IP (window.isSecureContext ===
+                false degraded mode), plus offline airplane-mode reload after pre-caching a dictionary.
+  - section   : Licensing
+    contents  :
+      - head  : = Licensing overview (AGPL-3.0 + commercial dual license)
+        body  : |
+                Copyright (c) 2026 Jean-Michel Marcastel and ISLE Suisse SA. All rights reserved.
+
+                LexiNum is available under a dual-licensing model:
+
+                1. **Open Source license (GNU AGPL v3.0)**
+
+                   You may use, modify, and distribute this software free of charge under the terms of the GNU Affero General
+                   Public License, version 3 (see `LICENSE`). If you host a modified version over a network or allow users to
+                   interact with it remotely, you must make the complete corresponding source code available under AGPL-3.0.
+
+                2. **Commercial License:**
+
+                   If you wish to incorporate LexiNum into a proprietary product, rebrand/host it without network-copyleft
+                   source disclosure obligations, or obtain custom commercial terms, please contact the copyright holder for
+                   a commercial license.
+
+                3. **Third-party linguistic data**
+
+                   Compiled `.dawg` dictionary files are generated from upstream open-source Hunspell and word-frequency
+                   datasets. See `LICENSES` (generated via `make licenses`) for per-locale upstream attributions and licenses.
+# __END__

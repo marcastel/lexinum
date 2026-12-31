@@ -1,0 +1,37 @@
+id: "es-ES"
+short_code: "ES"
+display_name: "Spanish"
+script: "Latin"
+alphabet_size: 27
+is_default_precached: false
+allow_capitalized_nouns: false
+dict_uri_template: "dict://{word}"
+web_uri_template: "https://dle.rae.es/{word}"
+alphabet:
+  - { glyph: "A", type: "vowel", weight: 12.16, variants: ["A","Á"] }
+  - { glyph: "B", type: "consonant", weight: 1.49, variants: ["B"] }
+  - { glyph: "C", type: "consonant", weight: 3.87, variants: ["C"] }
+  - { glyph: "D", type: "consonant", weight: 4.67, variants: ["D"] }
+  - { glyph: "E", type: "vowel", weight: 14.08, variants: ["E","É"] }
+  - { glyph: "F", type: "consonant", weight: 0.69, variants: ["F"] }
+  - { glyph: "G", type: "consonant", weight: 1.00, variants: ["G"] }
+  - { glyph: "H", type: "consonant", weight: 1.18, variants: ["H"] }
+  - { glyph: "I", type: "vowel", weight: 5.98, variants: ["I","Í"] }
+  - { glyph: "J", type: "consonant", weight: 0.52, variants: ["J"] }
+  - { glyph: "K", type: "consonant", weight: 0.11, variants: ["K"] }
+  - { glyph: "L", type: "consonant", weight: 5.24, variants: ["L"] }
+  - { glyph: "M", type: "consonant", weight: 3.08, variants: ["M"] }
+  - { glyph: "N", type: "consonant", weight: 6.83, variants: ["N"] }
+  - { glyph: "Ñ", type: "consonant", weight: 0.17, variants: ["Ñ"] }
+  - { glyph: "O", type: "vowel", weight: 9.20, variants: ["O","Ó"] }
+  - { glyph: "P", type: "consonant", weight: 2.89, variants: ["P"] }
+  - { glyph: "Q", type: "consonant", weight: 1.11, variants: ["Q"] }
+  - { glyph: "R", type: "consonant", weight: 6.41, variants: ["R"] }
+  - { glyph: "S", type: "consonant", weight: 7.20, variants: ["S"] }
+  - { glyph: "T", type: "consonant", weight: 4.60, variants: ["T"] }
+  - { glyph: "U", type: "vowel", weight: 4.69, variants: ["U","Ú","Ü"] }
+  - { glyph: "V", type: "consonant", weight: 1.05, variants: ["V"] }
+  - { glyph: "W", type: "consonant", weight: 0.04, variants: ["W"] }
+  - { glyph: "X", type: "consonant", weight: 0.14, variants: ["X"] }
+  - { glyph: "Y", type: "vowel", weight: 1.09, variants: ["Y"] }
+  - { glyph: "Z", type: "consonant", weight: 0.47, variants: ["Z"] }

@@ -1,0 +1,14 @@
+node_modules/
+dist/
+.vite/
+tools/dawg-builder/target/
+public/dicts/*.dawg
+LICENSES.md
+tools/sources/*.dic
+tools/sources/*.aff
+tools/sources/*.freq.txt
+tools/sources/*.LICENSE
+.DS_Store
+*.swp
+.vscode/
+.idea/

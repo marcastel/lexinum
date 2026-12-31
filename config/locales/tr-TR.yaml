@@ -1,0 +1,39 @@
+id: "tr-TR"
+short_code: "TR"
+display_name: "Turkish"
+script: "Latin"
+alphabet_size: 29
+is_default_precached: false
+allow_capitalized_nouns: false
+dict_uri_template: "dict://{word}"
+web_uri_template: "https://sozluk.gov.tr/{word}"
+alphabet:
+  - { glyph: "A", type: "vowel", weight: 11.57, variants: ["A","Â"] }
+  - { glyph: "B", type: "consonant", weight: 2.83, variants: ["B"] }
+  - { glyph: "C", type: "consonant", weight: 1.12, variants: ["C"] }
+  - { glyph: "Ç", type: "consonant", weight: 1.35, variants: ["Ç"] }
+  - { glyph: "D", type: "consonant", weight: 4.62, variants: ["D"] }
+  - { glyph: "E", type: "vowel", weight: 9.39, variants: ["E"] }
+  - { glyph: "F", type: "consonant", weight: 0.53, variants: ["F"] }
+  - { glyph: "G", type: "consonant", weight: 1.50, variants: ["G"] }
+  - { glyph: "Ğ", type: "consonant", weight: 0.91, variants: ["Ğ"] }
+  - { glyph: "H", type: "consonant", weight: 1.33, variants: ["H"] }
+  - { glyph: "I", type: "vowel", weight: 3.84, variants: ["I","ı"] }
+  - { glyph: "İ", type: "vowel", weight: 8.61, variants: ["İ","i","Î","î"] }
+  - { glyph: "J", type: "consonant", weight: 0.16, variants: ["J"] }
+  - { glyph: "K", type: "consonant", weight: 4.70, variants: ["K"] }
+  - { glyph: "L", type: "consonant", weight: 6.08, variants: ["L"] }
+  - { glyph: "M", type: "consonant", weight: 3.44, variants: ["M"] }
+  - { glyph: "N", type: "consonant", weight: 6.80, variants: ["N"] }
+  - { glyph: "O", type: "vowel", weight: 3.59, variants: ["O"] }
+  - { glyph: "Ö", type: "vowel", weight: 0.71, variants: ["Ö"] }
+  - { glyph: "P", type: "consonant", weight: 0.75, variants: ["P"] }
+  - { glyph: "R", type: "consonant", weight: 6.81, variants: ["R"] }
+  - { glyph: "S", type: "consonant", weight: 3.27, variants: ["S"] }
+  - { glyph: "Ş", type: "consonant", weight: 1.56, variants: ["Ş"] }
+  - { glyph: "T", type: "consonant", weight: 3.30, variants: ["T"] }
+  - { glyph: "U", type: "vowel", weight: 3.42, variants: ["U"] }
+  - { glyph: "Ü", type: "vowel", weight: 1.77, variants: ["Ü","Û"] }
+  - { glyph: "V", type: "consonant", weight: 1.73, variants: ["V"] }
+  - { glyph: "Y", type: "vowel", weight: 2.73, variants: ["Y"] }
+  - { glyph: "Z", type: "consonant", weight: 1.43, variants: ["Z"] }

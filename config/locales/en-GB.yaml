@@ -1,0 +1,36 @@
+id: "en-GB"
+short_code: "GB"
+display_name: "English (UK)"
+script: "Latin"
+alphabet_size: 26
+is_default_precached: true
+allow_capitalized_nouns: false
+dict_uri_template: "dict://{word}"
+web_uri_template: "https://en.wiktionary.org/wiki/{word}"
+alphabet:
+  - { glyph: "A", type: "vowel", weight: 8.34, variants: ["A"] }
+  - { glyph: "B", type: "consonant", weight: 1.54, variants: ["B"] }
+  - { glyph: "C", type: "consonant", weight: 2.73, variants: ["C"] }
+  - { glyph: "D", type: "consonant", weight: 4.14, variants: ["D"] }
+  - { glyph: "E", type: "vowel", weight: 12.60, variants: ["E"] }
+  - { glyph: "F", type: "consonant", weight: 2.03, variants: ["F"] }
+  - { glyph: "G", type: "consonant", weight: 1.92, variants: ["G"] }
+  - { glyph: "H", type: "consonant", weight: 6.11, variants: ["H"] }
+  - { glyph: "I", type: "vowel", weight: 6.71, variants: ["I"] }
+  - { glyph: "J", type: "consonant", weight: 0.23, variants: ["J"] }
+  - { glyph: "K", type: "consonant", weight: 0.87, variants: ["K"] }
+  - { glyph: "L", type: "consonant", weight: 4.24, variants: ["L"] }
+  - { glyph: "M", type: "consonant", weight: 2.53, variants: ["M"] }
+  - { glyph: "N", type: "consonant", weight: 6.80, variants: ["N"] }
+  - { glyph: "O", type: "vowel", weight: 7.70, variants: ["O"] }
+  - { glyph: "P", type: "consonant", weight: 1.66, variants: ["P"] }
+  - { glyph: "Q", type: "consonant", weight: 0.09, variants: ["Q"] }
+  - { glyph: "R", type: "consonant", weight: 5.68, variants: ["R"] }
+  - { glyph: "S", type: "consonant", weight: 6.11, variants: ["S"] }
+  - { glyph: "T", type: "consonant", weight: 9.37, variants: ["T"] }
+  - { glyph: "U", type: "vowel", weight: 2.85, variants: ["U"] }
+  - { glyph: "V", type: "consonant", weight: 1.06, variants: ["V"] }
+  - { glyph: "W", type: "consonant", weight: 2.34, variants: ["W"] }
+  - { glyph: "X", type: "consonant", weight: 0.20, variants: ["X"] }
+  - { glyph: "Y", type: "vowel", weight: 2.04, variants: ["Y"] }
+  - { glyph: "Z", type: "consonant", weight: 0.06, variants: ["Z"] }

@@ -1,0 +1,77 @@
+name: Build & Deploy to GitHub Pages
+
+on:
+  push:
+    branches: ["main"]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: "pages"
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache Cargo & Hunspell sources
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/bin/
+            ~/.cargo/registry/index/
+            ~/.cargo/registry/cache/
+            ~/.cargo/git/db/
+            tools/dawg-builder/target/
+            tools/sources/*.dic
+            tools/sources/*.aff
+            tools/sources/*.freq.txt
+            tools/sources/*.LICENSE
+          key: ${{ runner.os }}-lexinum-build-${{ hashFiles('**/Cargo.toml', 'config/locales/*.yaml') }}
+          restore-keys: |
+            ${{ runner.os }}-lexinum-build-
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      - name: Build dictionaries, licenses, PWA & run audits
+        run: make all
+
+      - name: Include LICENSES.md in Pages artifact
+        run: cp LICENSES.md dist/LICENSES.md
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: "dist"
+
+  deploy:
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    needs: build
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
