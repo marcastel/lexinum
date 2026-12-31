@@ -12,3 +12,4 @@ tools/sources/*.LICENSE
 *.swp
 .vscode/
 .idea/
+tags

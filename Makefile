@@ -43,7 +43,7 @@ pages-preview: verify-paths
 	npx vite preview --port 4173 --strictPort
 
 publish: all
-	git push origin main --tags
+	git push origin master --tags
 
 pages-deploy-gh: all
 	cp LICENSES.md dist/LICENSES.md
