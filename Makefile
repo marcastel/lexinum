@@ -13,9 +13,10 @@ builder: tools/dawg-builder/target/release/dawg-builder
 tools/dawg-builder/target/release/dawg-builder: tools/dawg-builder/Cargo.toml $(wildcard tools/dawg-builder/src/*.rs)
 	cd tools/dawg-builder && cargo build --release
 
-dictionaries: $(DAWGS)
+dictionaries: fetch-sources $(DAWGS)
 
 public/dicts/%.dawg: config/locales/%.yaml tools/dawg-builder/target/release/dawg-builder
+	mkdir -p public/dicts
 	./tools/dawg-builder/target/release/dawg-builder \
 		--config config/locales/$*.yaml \
 		--dic tools/sources/$*.dic \
@@ -24,7 +25,7 @@ public/dicts/%.dawg: config/locales/%.yaml tools/dawg-builder/target/release/daw
 		--output $@ \
 		--max-len 10
 
-licenses: LICENSES.md
+licenses: fetch-sources LICENSES.md
 
 LICENSES.md: tools/scripts/generate-licenses.mjs $(wildcard tools/sources/*.LICENSE)
 	node tools/scripts/generate-licenses.mjs
